@@ -80,6 +80,7 @@ func main() {
 		log.Fatal(err)
 	}
 	defer g.Close()
+	g.InputEsc = true
 	app := &terminalUI{browser: newBrowser(root)}
 	g.SetManagerFunc(app.layout)
 	if err := app.bind(g); err != nil {
