@@ -3,3 +3,6 @@ log.txt
 coverage.out
 .DS_Store
 dist/
+/jsonui.exe
+/__pycache__/
+/scripts/__pycache__/

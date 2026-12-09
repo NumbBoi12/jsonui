@@ -1,5 +1,8 @@
 ## Unreleased — independent continuation
 
+- Add version reporting with `-version`.
+- Prepare cross-platform release archives with licence notices, examples and SHA-256 checksums.
+- Enable standalone Escape handling for search and help.
 - Add file input, JSON Lines mode and line-numbered parse errors.
 - Add recursive case-insensitive search for keys and scalar values, with next/previous navigation.
 - Track selection and paths using actual nodes instead of parsing rendered text.

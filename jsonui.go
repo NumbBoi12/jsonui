@@ -8,6 +8,7 @@ import (
 	"io"
 	"log"
 	"os"
+	"runtime/debug"
 	"strings"
 
 	"github.com/jroimartin/gocui"
@@ -37,16 +38,34 @@ Esc             Close search or help
 q / Ctrl+C      Quit
 `
 
+// version is set by the packaging build with -ldflags.
+var version = ""
+
+func versionString() string {
+	if version != "" {
+		return version
+	}
+	if info, ok := debug.ReadBuildInfo(); ok && info.Main.Version != "" && info.Main.Version != "(devel)" {
+		return info.Main.Version
+	}
+	return "dev"
+}
+
 func main() {
 	log.SetFlags(0)
-	var lines bool
+	var lines, showVersion bool
+	flag.BoolVar(&showVersion, "version", false, "print version and exit")
 	flag.BoolVar(&lines, "jsonl", false, "read one JSON value per line")
 	flag.BoolVar(&lines, "line", false, "alias for -jsonl")
 	flag.Usage = func() {
-		fmt.Fprintln(flag.CommandLine.Output(), "Usage: jsonui [-jsonl] [file|-]")
+		fmt.Fprintln(flag.CommandLine.Output(), "Usage: jsonui [-jsonl] [file|-] or jsonui -version")
 		flag.PrintDefaults()
 	}
 	flag.Parse()
+	if showVersion {
+		fmt.Println("jsonui " + versionString())
+		return
+	}
 	if flag.NArg() > 1 {
 		flag.Usage()
 		os.Exit(2)
