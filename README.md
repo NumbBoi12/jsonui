@@ -4,11 +4,15 @@ Browse JSON in your terminal. Open a file or pipe in JSON, then move through the
 
 This fork continues [gulyasm/jsonui](https://github.com/gulyasm/jsonui), which was archived in 2022.
 
+## Download
+
+Download an archive for your platform from [Releases](https://github.com/NumbBoi12/jsonui/releases), extract it and run the executable. You don't need Go to use a prebuilt binary. Compare the archive checksum with `SHA256SUMS` to verify the download.
+
 ![JSONUI Deep Inspect demonstration](img/deep-inspect.gif)
 
 [Build status](https://github.com/NumbBoi12/jsonui/actions/workflows/ci.yml)
 
-## Build and install
+## Build from source
 
 Use Go 1.23 or later.
 
@@ -22,9 +26,7 @@ go build .
 
 Install the development version with `go install github.com/NumbBoi12/jsonui@master`.
 
-## Binary releases
-
-Download an archive for your platform from [Releases](https://github.com/NumbBoi12/jsonui/releases), extract it and run the executable. Compare its archive checksum with `SHA256SUMS` to verify the download. See [RELEASING.md](RELEASING.md) for build and packaging details.
+See [RELEASING.md](RELEASING.md) for build and packaging details.
 
 ## Usage
 
