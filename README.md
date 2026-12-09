@@ -58,6 +58,14 @@ Press Enter again on an embedded JSON string to go deeper. Press Escape to retur
 
 Deep Inspect works with JSON files, standard input and JSON Lines. It leaves the source unchanged and accepts up to 256 KiB per string, 64 tree levels per decoded document and eight decoded views at a time.
 
+Try the included [`deep-inspect.json`](deep-inspect.json) sample:
+
+```sh
+jsonui deep-inspect.json
+```
+
+On Windows, run `.\jsonui.exe deep-inspect.json`. Search for `response`, press Enter to decode the selected string, search for `details`, and press Enter again. Press Escape twice to restore the previous views. The full recording and verification steps are in [RELEASING.md](RELEASING.md#deep-inspect-smoke-test).
+
 ### Keys
 
 | Keys | Action |

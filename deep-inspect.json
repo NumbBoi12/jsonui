@@ -1,0 +1,8 @@
+{
+  "request_id": "demo-1042",
+  "response": "{\"error\":\"Invalid user\",\"details\":\"[{\\\"code\\\":1042,\\\"request_id\\\":9007199254740993,\\\"retryable\\\":false}]\"}",
+  "response_meta": {
+    "elapsed_ms": 42
+  },
+  "status": 500
+}
