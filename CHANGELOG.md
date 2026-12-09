@@ -1,5 +1,11 @@
 ## Unreleased — independent continuation
 
+- Add file input, JSON Lines mode and line-numbered parse errors.
+- Add recursive case-insensitive search for keys and scalar values, with next/previous navigation.
+- Track selection and paths using actual nodes instead of parsing rendered text.
+- Add viewport-based tree rendering, horizontal preview scrolling and small-terminal handling.
+- Add tests for navigation, search and JSON Lines.
+
 - Preserve original JSON number literals, including integers beyond floating-point precision.
 - Return errors for invalid input and reject trailing JSON values.
 - Read from the supplied reader and use JSON string escaping in previews.

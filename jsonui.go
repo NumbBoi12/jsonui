@@ -1,381 +1,308 @@
-// Modified in the NumbBoi12/jsonui continuation: input and preview fixes.
+// Modified in the NumbBoi12/jsonui continuation: model-based navigation,
+// interactive search, terminal resizing and JSON Lines/file input.
 package main
 
 import (
+	"flag"
 	"fmt"
-	"io/ioutil"
+	"io"
 	"log"
-	"math"
 	"os"
 	"strings"
 
 	"github.com/jroimartin/gocui"
 )
 
-const VERSION = "1.0.1"
-
 const (
-	treeView = "tree"
-	textView = "text"
-	pathView = "path"
-	helpView = "help"
+	treeView   = "tree"
+	textView   = "text"
+	pathView   = "path"
+	searchView = "search"
+	helpView   = "help"
+	smallView  = "small"
 )
 
-type position struct {
-	prc    float32
-	margin int
-}
+const helpMessage = `JSONUI — keyboard shortcuts
 
-func (p position) getCoordinate(max int) int {
-	// value = prc * MAX + abs
-	return int(p.prc*float32(max)) - p.margin
-}
-
-type viewPosition struct {
-	x0, y0, x1, y1 position
-}
-
-func logFile(s string) error {
-	d1 := []byte(s + "\n")
-	return ioutil.WriteFile("log.txt", d1, 0644)
-}
-
-func (vp viewPosition) getCoordinates(maxX, maxY int) (int, int, int, int) {
-	var x0 = vp.x0.getCoordinate(maxX)
-	var y0 = vp.y0.getCoordinate(maxY)
-	var x1 = vp.x1.getCoordinate(maxX)
-	var y1 = vp.y1.getCoordinate(maxY)
-	return x0, y0, x1, y1
-}
-
-var helpWindowToggle = false
-
-var viewPositions = map[string]viewPosition{
-	treeView: {
-		position{0.0, 0},
-		position{0.0, 0},
-		position{0.3, 2},
-		position{0.9, 2},
-	},
-	textView: {
-		position{0.3, 0},
-		position{0.0, 0},
-		position{1.0, 2},
-		position{0.9, 2},
-	},
-	pathView: {
-		position{0.0, 0},
-		position{0.89, 0},
-		position{1.0, 2},
-		position{1.0, 2},
-	},
-}
-
-var tree treeNode
+j/k or Up/Down   Move one row
+J/K or PgDn/PgUp Move 15 rows
+Home / End      First / last row
+e               Expand or collapse
+E / C           Expand / collapse all
+/               Search keys and values
+n / N           Next / previous result
+Left / Right    Scroll preview sideways
+h or ?          Toggle help
+Esc             Close search or help
+q / Ctrl+C      Quit
+`
 
 func main() {
+	log.SetFlags(0)
+	var lines bool
+	flag.BoolVar(&lines, "jsonl", false, "read one JSON value per line")
+	flag.BoolVar(&lines, "line", false, "alias for -jsonl")
+	flag.Usage = func() {
+		fmt.Fprintln(flag.CommandLine.Output(), "Usage: jsonui [-jsonl] [file|-]")
+		flag.PrintDefaults()
+	}
+	flag.Parse()
+	if flag.NArg() > 1 {
+		flag.Usage()
+		os.Exit(2)
+	}
+	var reader io.Reader = os.Stdin
+	if flag.NArg() == 1 && flag.Arg(0) != "-" {
+		f, err := os.Open(flag.Arg(0))
+		if err != nil {
+			log.Fatal(err)
+		}
+		defer f.Close()
+		reader = f
+	} else if info, err := os.Stdin.Stat(); err == nil && info.Mode()&os.ModeCharDevice != 0 {
+		flag.Usage()
+		os.Exit(2)
+	}
+
+	var root treeNode
 	var err error
-	tree, err = fromReader(os.Stdin)
+	if lines {
+		root, err = fromJSONLines(reader)
+	} else {
+		root, err = fromReader(reader)
+	}
 	if err != nil {
 		log.Fatal(err)
 	}
+
 	g, err := gocui.NewGui(gocui.OutputNormal)
 	if err != nil {
-		log.Panicln(err)
+		log.Fatal(err)
 	}
 	defer g.Close()
-
-	g.SetManagerFunc(layout)
-
-	if err := g.SetKeybinding("", gocui.KeyCtrlC, gocui.ModNone, quit); err != nil {
-		log.Panicln(err)
+	g.InputEsc = true
+	app := &terminalUI{browser: newBrowser(root)}
+	g.SetManagerFunc(app.layout)
+	if err := app.bind(g); err != nil {
+		g.Close()
+		log.Fatal(err)
 	}
-	if err := g.SetKeybinding("", 'q', gocui.ModNone, quit); err != nil {
-		log.Panicln(err)
-	}
-
-	if err := g.SetKeybinding(treeView, 'k', gocui.ModNone, cursorMovement(-1)); err != nil {
-		log.Panicln(err)
-	}
-	if err := g.SetKeybinding(treeView, 'j', gocui.ModNone, cursorMovement(1)); err != nil {
-		log.Panicln(err)
-	}
-	if err := g.SetKeybinding(treeView, gocui.KeyArrowUp, gocui.ModNone, cursorMovement(-1)); err != nil {
-		log.Panicln(err)
-	}
-	if err := g.SetKeybinding(treeView, gocui.KeyArrowDown, gocui.ModNone, cursorMovement(1)); err != nil {
-		log.Panicln(err)
-	}
-	if err := g.SetKeybinding(treeView, 'K', gocui.ModNone, cursorMovement(-15)); err != nil {
-		log.Panicln(err)
-	}
-	if err := g.SetKeybinding(treeView, 'J', gocui.ModNone, cursorMovement(15)); err != nil {
-		log.Panicln(err)
-	}
-	if err := g.SetKeybinding(treeView, gocui.KeyPgup, gocui.ModNone, cursorMovement(-15)); err != nil {
-		log.Panicln(err)
-	}
-	if err := g.SetKeybinding(treeView, gocui.KeyPgdn, gocui.ModNone, cursorMovement(15)); err != nil {
-		log.Panicln(err)
-	}
-	if err := g.SetKeybinding(treeView, 'e', gocui.ModNone, toggleExpand); err != nil {
-		log.Panicln(err)
-	}
-	if err := g.SetKeybinding(treeView, 'E', gocui.ModNone, expandAll); err != nil {
-		log.Panicln(err)
-	}
-	if err := g.SetKeybinding(treeView, 'C', gocui.ModNone, collapseAll); err != nil {
-		log.Panicln(err)
-	}
-	if err := g.SetKeybinding("", 'h', gocui.ModNone, toggleHelp); err != nil {
-		log.Panicln(err)
-	}
-	if err := g.SetKeybinding("", '?', gocui.ModNone, toggleHelp); err != nil {
-		log.Panicln(err)
-	}
-	g.SelFgColor = gocui.ColorBlack
-	g.SelBgColor = gocui.ColorGreen
-
 	if err := g.MainLoop(); err != nil && err != gocui.ErrQuit {
-		log.Panicln(err)
+		g.Close()
+		log.Fatal(err)
 	}
 }
 
-const helpMessage = `
-JSONUI - Help
-----------------------------------------------
-j/ArrowDown		═ 	Move a line down
-k/ArrowUp 		═ 	Move a line up
-J/PageDown		═ 	Move 15 line down
-K/PageUp 		═ 	Move 15 line up
-e				═ 	Toggle expend/collapse node
-E				═ 	Expand all nodes
-C				═ 	Collapse all nodes
-q/ctrl+c		═ 	Exit
-h/?				═ 	Toggle help message
-`
+type terminalUI struct {
+	browser     *browser
+	top         int
+	lastPreview treeNode
+	searchOpen  bool
+	helpOpen    bool
+}
 
-func layout(g *gocui.Gui) error {
-	var views = []string{treeView, textView, pathView}
-	maxX, maxY := g.Size()
-	for _, view := range views {
-		x0, y0, x1, y1 := viewPositions[view].getCoordinates(maxX, maxY)
-		if v, err := g.SetView(view, x0, y0, x1, y1); err != nil {
-			v.SelFgColor = gocui.ColorBlack
-			v.SelBgColor = gocui.ColorGreen
-
-			v.Title = " " + view + " "
-			if err != gocui.ErrUnknownView {
-				return err
-
-			}
-			if v.Name() == treeView {
-				v.Highlight = true
-				drawTree(g, v, tree)
-				// v.Autoscroll = true
-			}
-			if v.Name() == textView {
-				drawJSON(g, v)
-			}
-
-		}
+func ensureView(g *gocui.Gui, name string, x0, y0, x1, y1 int) (*gocui.View, bool, error) {
+	v, err := g.SetView(name, x0, y0, x1, y1)
+	if err == gocui.ErrUnknownView {
+		return v, true, nil
 	}
-	if helpWindowToggle {
-		height := strings.Count(helpMessage, "\n") + 1
-		width := -1
-		for _, line := range strings.Split(helpMessage, "\n") {
-			width = int(math.Max(float64(width), float64(len(line)+2)))
+	return v, false, err
+}
+
+func (a *terminalUI) layout(g *gocui.Gui) error {
+	width, height := g.Size()
+	if width < 44 || height < 15 {
+		for _, name := range []string{treeView, textView, pathView, searchView, helpView} {
+			_ = g.DeleteView(name)
 		}
-		if v, err := g.SetView(helpView, maxX/2-width/2, maxY/2-height/2, maxX/2+width/2, maxY/2+height/2); err != nil {
-			if err != gocui.ErrUnknownView {
-				return err
+		a.lastPreview = nil
+		a.searchOpen = false
+		a.helpOpen = false
+		g.Cursor = false
+		if width < 3 || height < 3 {
+			return nil
+		}
+		v, _, err := ensureView(g, smallView, 0, 0, width-1, height-1)
+		if err != nil {
+			return err
+		}
+		v.Clear()
+		v.Wrap = true
+		fmt.Fprint(v, "Resize terminal to at least 44 columns and 15 rows. Ctrl+C to exit.")
+		_, err = g.SetCurrentView(smallView)
+		return err
+	}
+	_ = g.DeleteView(smallView)
+	split := max(17, width/3)
+	treePane, _, err := ensureView(g, treeView, 0, 0, split, height-5)
+	if err != nil {
+		return err
+	}
+	treePane.Title = " tree "
+	treePane.Highlight = true
+	treePane.SelFgColor = gocui.ColorBlack
+	treePane.SelBgColor = gocui.ColorGreen
 
-			}
-			fmt.Fprint(v, helpMessage)
+	preview, newPreview, err := ensureView(g, textView, split, 0, width-1, height-5)
+	if err != nil {
+		return err
+	}
+	preview.Title = " JSON "
+	preview.Wrap = false
 
+	status, _, err := ensureView(g, pathView, 0, height-4, width-1, height-1)
+	if err != nil {
+		return err
+	}
+	status.Title = " path "
+
+	// Render only rows in the visible viewport; preserve the selected node.
+	b := a.browser
+	_, visible := treePane.Size()
+	if b.selected < a.top {
+		a.top = b.selected
+	}
+	if b.selected >= a.top+visible {
+		a.top = b.selected-visible+1
+	}
+	a.top = max(0, min(a.top, max(0, len(b.rows)-visible)))
+	end := min(len(b.rows), a.top+visible)
+	treePane.Clear()
+	for _, row := range b.rows[a.top:end] {
+		fmt.Fprintln(treePane, row.display())
+	}
+	_ = treePane.SetOrigin(0, 0)
+	_ = treePane.SetCursor(0, b.selected-a.top)
+
+	row := b.current()
+	if newPreview || a.lastPreview != row.node {
+		preview.Clear()
+		_ = preview.SetOrigin(0, 0)
+		_ = preview.SetCursor(0, 0)
+		fmt.Fprint(preview, row.node.String(2, 0))
+		a.lastPreview = row.node
+	}
+	status.Clear()
+	fmt.Fprintln(status, row.path)
+	if b.query != "" {
+		if len(b.matches) == 0 {
+			fmt.Fprint(status, "No matches — / to search again")
+		} else {
+			fmt.Fprintf(status, "Match %d/%d — n/N to navigate", b.matchIndex+1, len(b.matches))
 		}
 	} else {
-		g.DeleteView(helpView)
+		fmt.Fprint(status, "/ Search  |  ? Help  |  q Quit")
 	}
-	_, err := g.SetCurrentView(treeView)
-	if err != nil {
-		log.Fatal("failed to set current view: ", err)
-	}
-	return nil
 
-}
-func getPath(g *gocui.Gui, v *gocui.View) string {
-	p := findTreePosition(g)
-	for i, s := range p {
-		transformed := s
-		if !strings.HasPrefix(s, "[") && !strings.HasSuffix(s, "]") {
-			transformed = fmt.Sprintf("[%q]", s)
+	focus := treeView
+	g.Cursor = false
+	if a.helpOpen {
+		help, _, err := ensureView(g, helpView, max(0, (width-54)/2), 0, min(width-1, (width+54)/2), height-1)
+		if err != nil {
+			return err
 		}
-		p[i] = transformed
-	}
-	return strings.Join(p, "")
-}
-
-func drawPath(g *gocui.Gui, v *gocui.View) error {
-	pv, err := g.View(pathView)
-	if err != nil {
-		log.Fatal("failed to get pathView", err)
-	}
-	p := getPath(g, v)
-	pv.Clear()
-	fmt.Fprint(pv, p)
-	return nil
-}
-func drawJSON(g *gocui.Gui, v *gocui.View) error {
-	dv, err := g.View(textView)
-	if err != nil {
-		log.Fatal("failed to get textView", err)
-	}
-	p := findTreePosition(g)
-	treeTodraw := tree.find(p)
-	if treeTodraw != nil {
-		dv.Clear()
-		fmt.Fprint(dv, treeTodraw.String(2, 0))
-	}
-	return nil
-}
-
-func lineBelow(v *gocui.View, d int) bool {
-	_, y := v.Cursor()
-	line, err := v.Line(y + d)
-	return err == nil && line != ""
-}
-
-func countIndex(s string) int {
-	count := 0
-	for _, c := range s {
-		if c == ' ' {
-			count++
-		}
-	}
-	return count
-}
-
-func getLine(s string, y int) string {
-	lines := strings.Split(s, "\n")
-	return lines[y]
-}
-
-var cleanPatterns = []string{
-	treeSignUpEnding,
-	treeSignDash,
-	treeSignUpMiddle,
-	treeSignVertical,
-	" (+)",
-}
-
-func findTreePosition(g *gocui.Gui) treePosition {
-	v, err := g.View(treeView)
-	if err != nil {
-		log.Fatal("failed to get treeview", err)
-	}
-	path := treePosition{}
-	ci := -1
-	_, yOffset := v.Origin()
-	_, yCurrent := v.Cursor()
-	y := yOffset + yCurrent
-	s := v.Buffer()
-	for cy := y; cy >= 0; cy-- {
-		line := getLine(s, cy)
-		for _, pattern := range cleanPatterns {
-			line = strings.Replace(line, pattern, "", -1)
-		}
-
-		if count := countIndex(line); count < ci || ci == -1 {
-			path = append(path, strings.TrimSpace(line))
-			ci = count
-		}
-	}
-	for i := len(path)/2 - 1; i >= 0; i-- {
-		opp := len(path) - 1 - i
-		path[i], path[opp] = path[opp], path[i]
-	}
-
-	if len(path) == 0 {
-		return nil
-	}
-	return path[1:]
-}
-
-// This is a workaround for not having a Buffer
-// function in gocui
-func bufferLen(v *gocui.View) int {
-	s := v.Buffer()
-	return len(strings.Split(s, "\n")) - 1
-}
-
-func drawTree(g *gocui.Gui, v *gocui.View, tree treeNode) error {
-	tv, err := g.View(treeView)
-	if err != nil {
-		log.Fatal("failed to get treeView", err)
-	}
-	tv.Clear()
-	if !tree.isCollapsable() {
-		fmt.Fprintln(tv, "root")
+		help.Title = " help "
+		help.Clear()
+		fmt.Fprint(help, helpMessage)
+		_, _ = g.SetViewOnTop(helpView)
+		focus = helpView
 	} else {
-		tree.draw(tv, 2, 0)
+		_ = g.DeleteView(helpView)
 	}
-	maxY := bufferLen(tv)
-	cx, cy := tv.Cursor()
-	lastLine := maxY - 1
-	if lastLine < 0 {
-		lastLine = 0
-	}
-	if cy > lastLine {
-		tv.SetCursor(cx, lastLine)
-		tv.SetOrigin(0, 0)
-	}
-
-	return nil
-}
-
-func expandAll(g *gocui.Gui, v *gocui.View) error {
-	tree.expandAll()
-	return drawTree(g, v, tree)
-}
-
-func collapseAll(g *gocui.Gui, v *gocui.View) error {
-	tree.collapseAll()
-	return drawTree(g, v, tree)
-}
-
-func toggleExpand(g *gocui.Gui, v *gocui.View) error {
-	p := findTreePosition(g)
-	subTree := tree.find(p)
-	if subTree != nil && subTree.isCollapsable() {
-		subTree.toggleExpanded()
-	}
-	return drawTree(g, v, tree)
-}
-
-func cursorMovement(d int) func(g *gocui.Gui, v *gocui.View) error {
-	return func(g *gocui.Gui, v *gocui.View) error {
-		dir := 1
-		if d < 0 {
-			dir = -1
+	if a.searchOpen {
+		search, created, err := ensureView(g, searchView, 2, height/2-2, width-3, height/2+1)
+		if err != nil {
+			return err
 		}
-		distance := int(math.Abs(float64(d)))
-		for ; distance > 0; distance-- {
-			if lineBelow(v, distance*dir) {
-				v.MoveCursor(0, distance*dir, false)
-				drawJSON(g, v)
-				drawPath(g, v)
-				return nil
+		search.Title = " Search keys and values (Enter/Esc) "
+		if created {
+			search.Editable = true
+			search.Editor = gocui.EditorFunc(singleLineEdit)
+			search.Wrap = false
+		}
+		_, _ = g.SetViewOnTop(searchView)
+		g.Cursor = true
+		focus = searchView
+	} else {
+		_ = g.DeleteView(searchView)
+	}
+	_, err = g.SetCurrentView(focus)
+	return err
+}
+
+// The query is single-line; Enter and Escape are handled by key bindings.
+func singleLineEdit(v *gocui.View, key gocui.Key, ch rune, mod gocui.Modifier) {
+	if ch != 0 || key == gocui.KeySpace || key == gocui.KeyBackspace ||
+		key == gocui.KeyBackspace2 || key == gocui.KeyDelete ||
+		key == gocui.KeyArrowLeft || key == gocui.KeyArrowRight {
+		gocui.DefaultEditor.Edit(v, key, ch, mod)
+	}
+}
+
+func (a *terminalUI) bind(g *gocui.Gui) error {
+	type handler func(*gocui.Gui, *gocui.View) error
+	action := func(fn func()) handler {
+		return func(*gocui.Gui, *gocui.View) error {
+			fn()
+			return nil
+		}
+	}
+	quit := func(*gocui.Gui, *gocui.View) error { return gocui.ErrQuit }
+	move := func(delta int) handler { return action(func() { a.browser.move(delta) }) }
+	scroll := func(delta int) handler {
+		return func(g *gocui.Gui, _ *gocui.View) error {
+			v, err := g.View(textView)
+			if err != nil {
+				return err
 			}
+			x, y := v.Origin()
+			return v.SetOrigin(max(0, x+delta), y)
 		}
-		return nil
 	}
-}
-func toggleHelp(g *gocui.Gui, v *gocui.View) error {
-	helpWindowToggle = !helpWindowToggle
+	toggleHelp := action(func() { a.helpOpen = !a.helpOpen })
+	bindings := []struct {
+		view string
+		key  interface{}
+		fn   handler
+	}{
+		{"", gocui.KeyCtrlC, quit},
+		{smallView, 'q', quit},
+		{treeView, 'q', quit},
+		{treeView, 'j', move(1)},
+		{treeView, 'k', move(-1)},
+		{treeView, gocui.KeyArrowDown, move(1)},
+		{treeView, gocui.KeyArrowUp, move(-1)},
+		{treeView, 'J', move(15)},
+		{treeView, 'K', move(-15)},
+		{treeView, gocui.KeyPgdn, move(15)},
+		{treeView, gocui.KeyPgup, move(-15)},
+		{treeView, gocui.KeyHome, action(func() { a.browser.selected = 0 })},
+		{treeView, gocui.KeyEnd, action(func() { a.browser.selected = len(a.browser.rows)-1 })},
+		{treeView, 'e', action(a.browser.toggle)},
+		{treeView, 'E', action(a.browser.expandAll)},
+		{treeView, 'C', action(a.browser.collapseAll)},
+		{treeView, '/', action(func() { a.searchOpen = true })},
+		{treeView, 'n', action(func() { a.browser.nextMatch(1) })},
+		{treeView, 'N', action(func() { a.browser.nextMatch(-1) })},
+		{treeView, gocui.KeyArrowLeft, scroll(-8)},
+		{treeView, gocui.KeyArrowRight, scroll(8)},
+		{treeView, 'h', toggleHelp},
+		{treeView, '?', toggleHelp},
+		{helpView, 'h', toggleHelp},
+		{helpView, '?', toggleHelp},
+		{helpView, 'q', quit},
+		{helpView, gocui.KeyEsc, toggleHelp},
+		{searchView, gocui.KeyEsc, action(func() { a.searchOpen = false })},
+		{searchView, gocui.KeyEnter, func(_ *gocui.Gui, v *gocui.View) error {
+			a.browser.search(strings.TrimSuffix(v.Buffer(), "\n"))
+			a.searchOpen = false
+			return nil
+		}},
+	}
+	for _, binding := range bindings {
+		if err := g.SetKeybinding(binding.view, binding.key, gocui.ModNone, binding.fn); err != nil {
+			return err
+		}
+	}
 	return nil
-}
-
-func quit(g *gocui.Gui, v *gocui.View) error {
-	return gocui.ErrQuit
 }
