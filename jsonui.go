@@ -191,7 +191,7 @@ func layout(g *gocui.Gui) error {
 				return err
 
 			}
-			fmt.Fprintln(v, helpMessage)
+			fmt.Fprint(v, helpMessage)
 
 		}
 	} else {
