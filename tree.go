@@ -4,8 +4,10 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"math"
 	"sort"
 	"strconv"
 	"strings"
@@ -412,7 +414,13 @@ func (n nilNode) draw(writer io.Writer, padding, lvl int) error {
 func (n nilNode) filter(query query) bool {
 	return true
 }
-func newTree(y interface{}) (treeNode, error) {
+
+var errTreeDepth = errors.New("JSON tree exceeds depth limit")
+
+func newTree(y interface{}, levelsLeft int) (treeNode, error) {
+	if levelsLeft == 0 {
+		return nil, errTreeDepth
+	}
 	var tree treeNode
 	switch v := y.(type) {
 	case bool:
@@ -437,7 +445,7 @@ func newTree(y interface{}) (treeNode, error) {
 	case map[string]interface{}:
 		data := map[string]treeNode{}
 		for key, childInterface := range v {
-			childNode, err := newTree(childInterface)
+			childNode, err := newTree(childInterface, levelsLeft-1)
 			if err != nil {
 				return nil, err
 			}
@@ -450,7 +458,7 @@ func newTree(y interface{}) (treeNode, error) {
 	case []interface{}:
 		data := []treeNode{}
 		for _, listItemInterface := range v {
-			listItem, err := newTree(listItemInterface)
+			listItem, err := newTree(listItemInterface, levelsLeft-1)
 			if err != nil {
 				return nil, err
 			}
@@ -478,6 +486,10 @@ func fromBytes(b []byte) (treeNode, error) {
 }
 
 func fromReader(r io.Reader) (treeNode, error) {
+	return fromReaderWithDepth(r, math.MaxInt)
+}
+
+func fromReaderWithDepth(r io.Reader, maxLevels int) (treeNode, error) {
 	decoder := json.NewDecoder(r)
 	decoder.UseNumber()
 
@@ -494,5 +506,5 @@ func fromReader(r io.Reader) (treeNode, error) {
 		}
 		return nil, fmt.Errorf("unexpected trailing data: %w", err)
 	}
-	return newTree(value)
+	return newTree(value, maxLevels)
 }

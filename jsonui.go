@@ -24,17 +24,17 @@ const (
 )
 
 const helpMessage = `JSONUI — keyboard shortcuts
-
 j/k or Up/Down   Move one row
 J/K or PgDn/PgUp Move 15 rows
 Home / End      First / last row
 e               Expand or collapse
 E / C           Expand / collapse all
+Enter           Inspect JSON in a string
 /               Search keys and values
 n / N           Next / previous result
 Left / Right    Scroll preview sideways
 h or ?          Toggle help
-Esc             Close search or help
+Esc             Close overlay or go back
 q / Ctrl+C      Quit
 `
 
@@ -99,7 +99,7 @@ func main() {
 		log.Fatal(err)
 	}
 	defer g.Close()
-	app := &terminalUI{browser: newBrowser(root)}
+	app := &terminalUI{documentView: documentView{browser: newBrowser(root)}}
 	g.SetManagerFunc(app.layout)
 	if err := app.bind(g); err != nil {
 		g.Close()
@@ -111,15 +111,22 @@ func main() {
 	}
 }
 
-type terminalUI struct {
+type documentView struct {
 	browser       *browser
 	top           int
 	lastPreview   treeNode
 	previewLines  []string
 	previewWidths []int
 	previewOffset int
-	searchOpen    bool
-	helpOpen      bool
+}
+
+type terminalUI struct {
+	documentView
+	history        []documentView
+	inspectTarget  treeNode
+	inspectMessage string
+	searchOpen     bool
+	helpOpen       bool
 }
 
 func ensureView(g *gocui.Gui, name string, x0, y0, x1, y1 int) (*gocui.View, bool, error) {
@@ -172,6 +179,9 @@ func (a *terminalUI) layout(g *gocui.Gui) error {
 		return err
 	}
 	preview.Title = " JSON "
+	if len(a.history) > 0 {
+		preview.Title = fmt.Sprintf(" decoded JSON (%d) ", len(a.history))
+	}
 	preview.Wrap = false
 
 	status, _, err := ensureView(g, pathView, 0, height-4, width-1, height-1)
@@ -205,6 +215,9 @@ func (a *terminalUI) layout(g *gocui.Gui) error {
 		a.previewOffset = 0
 		a.lastPreview = row.node
 	}
+	if a.inspectTarget != row.node {
+		a.inspectTarget, a.inspectMessage = nil, ""
+	}
 	previewWidth, previewHeight := preview.Size()
 	a.previewOffset = boundedPreviewOffset(a.previewWidths, a.previewOffset, 0, previewWidth, previewHeight)
 	preview.Clear()
@@ -213,16 +226,8 @@ func (a *terminalUI) layout(g *gocui.Gui) error {
 	}
 	status.Clear()
 	statusWidth, _ := status.Size()
-	fmt.Fprintln(status, clipLine(row.path, 0, statusWidth))
-	if b.query != "" {
-		if len(b.matches) == 0 {
-			fmt.Fprint(status, "No matches — / to search again")
-		} else {
-			fmt.Fprintf(status, "Match %d/%d — n/N to navigate", b.matchIndex+1, len(b.matches))
-		}
-	} else {
-		fmt.Fprint(status, "/ Search  |  ? Help  |  q Quit")
-	}
+	fmt.Fprintln(status, a.displayPath(statusWidth))
+	fmt.Fprint(status, clipLine(a.statusMessage(), 0, statusWidth))
 
 	focus := treeView
 	g.Cursor = false
@@ -258,6 +263,29 @@ func (a *terminalUI) layout(g *gocui.Gui) error {
 	}
 	_, err = g.SetCurrentView(focus)
 	return err
+}
+
+func (a *terminalUI) statusMessage() string {
+	if a.inspectMessage != "" {
+		return a.inspectMessage
+	}
+	var hints []string
+	b := a.browser
+	if embeddedJSONCandidate(b.current().node) != "" {
+		hints = append(hints, "Enter Decode")
+	}
+	if len(a.history) > 0 {
+		hints = append(hints, "Esc Back")
+	}
+	switch {
+	case b.query == "":
+		hints = append(hints, "/ Search", "? Help", "q Quit")
+	case len(b.matches) == 0:
+		hints = append(hints, "No matches — / to search again")
+	default:
+		hints = append(hints, fmt.Sprintf("Match %d/%d — n/N to navigate", b.matchIndex+1, len(b.matches)))
+	}
+	return strings.Join(hints, "  |  ")
 }
 
 // The query is single-line; Enter and Escape are handled by key bindings.
@@ -309,9 +337,11 @@ func (a *terminalUI) bind(g *gocui.Gui) error {
 		{treeView, gocui.KeyPgup, move(-15)},
 		{treeView, gocui.KeyHome, action(func() { a.browser.selected = 0 })},
 		{treeView, gocui.KeyEnd, action(func() { a.browser.selected = len(a.browser.rows) - 1 })},
-		{treeView, 'e', action(a.browser.toggle)},
-		{treeView, 'E', action(a.browser.expandAll)},
-		{treeView, 'C', action(a.browser.collapseAll)},
+		{treeView, 'e', action(func() { a.browser.toggle() })},
+		{treeView, 'E', action(func() { a.browser.expandAll() })},
+		{treeView, 'C', action(func() { a.browser.collapseAll() })},
+		{treeView, gocui.KeyEnter, action(a.inspect)},
+		{treeView, gocui.KeyEsc, action(a.back)},
 		{treeView, '/', action(func() { a.searchOpen = true })},
 		{treeView, 'n', action(func() { a.browser.nextMatch(1) })},
 		{treeView, 'N', action(func() { a.browser.nextMatch(-1) })},
