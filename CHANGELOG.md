@@ -1,5 +1,6 @@
 ## Unreleased
 
+- Add Deep Inspect for JSON objects and arrays encoded as strings, with nested views, search and navigation history.
 - Fix wide-character rendering and horizontal scrolling in the JSON preview.
 
 ## 1.1.0 (pre-release)

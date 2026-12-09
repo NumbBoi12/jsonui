@@ -21,7 +21,7 @@ TARGETS = (
     ("darwin", "arm64"),
     ("windows", "amd64"),
 )
-DOCS = ("README.md", "LICENSE.txt", "CHANGELOG.md", "test.json", "test.jsonl")
+DOCS = ("README.md", "LICENSE.txt", "CHANGELOG.md", "test.json", "test.jsonl", "deep-inspect.json")
 
 
 def go_output(*args):
