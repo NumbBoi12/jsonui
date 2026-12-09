@@ -113,11 +113,12 @@ func main() {
 }
 
 type terminalUI struct {
-	browser     *browser
-	top         int
-	lastPreview treeNode
-	searchOpen  bool
-	helpOpen    bool
+	browser       *browser
+	top           int
+	lastPreview   treeNode
+	previewWidths []int
+	searchOpen    bool
+	helpOpen      bool
 }
 
 func ensureView(g *gocui.Gui, name string, x0, y0, x1, y1 int) (*gocui.View, bool, error) {
@@ -135,6 +136,7 @@ func (a *terminalUI) layout(g *gocui.Gui) error {
 			_ = g.DeleteView(name)
 		}
 		a.lastPreview = nil
+		a.previewWidths = nil
 		a.searchOpen = false
 		a.helpOpen = false
 		g.Cursor = false
@@ -198,8 +200,15 @@ func (a *terminalUI) layout(g *gocui.Gui) error {
 		preview.Clear()
 		_ = preview.SetOrigin(0, 0)
 		_ = preview.SetCursor(0, 0)
-		fmt.Fprint(preview, row.node.String(2, 0))
+		rendered := row.node.String(2, 0)
+		fmt.Fprint(preview, rendered)
+		a.previewWidths = measurePreviewLines(rendered)
 		a.lastPreview = row.node
+	}
+	// A wider terminal can reduce the maximum permitted horizontal offset.
+	x, _ := preview.Origin()
+	if err := a.setPreviewOffset(preview, x); err != nil {
+		return err
 	}
 	status.Clear()
 	fmt.Fprintln(status, row.path)
@@ -249,6 +258,13 @@ func (a *terminalUI) layout(g *gocui.Gui) error {
 	return err
 }
 
+// setPreviewOffset constrains scrolling to the content of the visible preview.
+func (a *terminalUI) setPreviewOffset(v *gocui.View, requested int) error {
+	_, y := v.Origin()
+	width, height := v.Size()
+	return v.SetOrigin(boundedPreviewOffset(a.previewWidths, requested, y, width, height), y)
+}
+
 // The query is single-line; Enter and Escape are handled by key bindings.
 func singleLineEdit(v *gocui.View, key gocui.Key, ch rune, mod gocui.Modifier) {
 	if ch != 0 || key == gocui.KeySpace || key == gocui.KeyBackspace ||
@@ -274,8 +290,8 @@ func (a *terminalUI) bind(g *gocui.Gui) error {
 			if err != nil {
 				return err
 			}
-			x, y := v.Origin()
-			return v.SetOrigin(max(0, x+delta), y)
+			x, _ := v.Origin()
+			return a.setPreviewOffset(v, x+delta)
 		}
 	}
 	toggleHelp := action(func() { a.helpOpen = !a.helpOpen })
