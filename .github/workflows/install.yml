@@ -67,6 +67,10 @@ jobs:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
+      # Linux runner images may not have Homebrew on PATH or installed.
+      - name: Set up Homebrew on Linux
+        if: runner.os == 'Linux'
+        uses: Homebrew/actions/setup-homebrew@8f7ee6bcc045d8ec1a9177445a0ace186f166508 # pinned main revision
       - name: Install from the checked-out tap
         shell: bash
         run: |
@@ -99,13 +103,19 @@ jobs:
           Set-ExecutionPolicy RemoteSigned -Scope Process -Force
           & $installer -RunAsAdmin -ScoopDir $root
           Add-Content -Path $env:GITHUB_PATH -Value (Join-Path $root 'shims')
+          Add-Content -Path $env:GITHUB_ENV -Value "SCOOP=$root"
       - name: Install from the checked-out bucket
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
           $version = (Get-Content bucket/jsonui.json -Raw | ConvertFrom-Json).version
           git checkout -B ci-package-smoke
-          scoop bucket add jsonui "$env:GITHUB_WORKSPACE"
+          if ($LASTEXITCODE -ne 0) { throw "Could not prepare the test branch" }
+          # Scoop validates repository URLs before cloning, so a Windows path is not accepted.
+          $bucketUri = ([System.Uri]::new((Resolve-Path -LiteralPath $env:GITHUB_WORKSPACE).Path)).AbsoluteUri
+          git ls-remote "$bucketUri" HEAD
+          if ($LASTEXITCODE -ne 0) { throw "Local bucket Git URL is not reachable: $bucketUri" }
+          scoop bucket add jsonui "$bucketUri"
           if ($LASTEXITCODE -ne 0) { throw "Adding Scoop bucket failed" }
           scoop install jsonui/jsonui
           if ($LASTEXITCODE -ne 0) { throw "Scoop install failed" }
