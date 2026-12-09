@@ -1,5 +1,6 @@
 ## Unreleased — independent continuation
 
+- Prevent horizontal preview scrolling beyond visible content, including after terminal resizing.
 - Add version reporting with `-version`.
 - Prepare cross-platform release archives with licence notices, examples and SHA-256 checksums.
 - Enable standalone Escape handling for search and help.
