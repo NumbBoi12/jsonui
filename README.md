@@ -4,7 +4,7 @@ An independent continuation of [gulyasm/jsonui](https://github.com/gulyasm/jsonu
 
 `jsonui` is an interactive JSON explorer in your command line. Pipe JSON into it to navigate the tree, inspect values and view the path to each element.
 
-The first maintenance update focuses on preserving JSON numbers, correct string escaping and restoring module-based builds.
+This continuation restores modern Go builds and preserves JSON number literals. The next update adds direct file input, JSON Lines and interactive search.
 
 ![](img/jsonui.gif)
 
@@ -20,17 +20,32 @@ go test ./...
 go build .
 ```
 
-After these maintenance changes are merged into master, install with `go install github.com/NumbBoi12/jsonui@master`.
+Install the development version with `go install github.com/NumbBoi12/jsonui@master`.
 
 ## Binary releases
 
 The [original archived releases](https://github.com/gulyasm/jsonui/releases) are historical builds. New builds of this continuation will be published separately after testing.
 
 ## Usage
-Just use the standard output:
-```
+Open a file directly or pipe JSON to standard input:
+
+```sh
+jsonui test.json
 cat test_big.json | jsonui
+jsonui -jsonl events.jsonl
+cat events.jsonl | jsonui -jsonl
 ```
+
+Windows PowerShell (after building):
+
+```powershell
+.\jsonui.exe test.json
+.\jsonui.exe -jsonl events.jsonl
+```
+
+JSON Lines mode reads each line as a separate JSON value and displays the records as a top-level array. Blank or malformed lines are rejected with a line number. Input is loaded into memory; it is not a streaming log viewer.
+
+Press `/`, enter a search term and press Enter. Search matches keys and scalar values case-insensitively, including collapsed branches. Use `n` and `N` for the next and previous match. Paths are shown in bracket notation (for example, `$["items"][0]["name"]`).
 
 ### Keys
 
@@ -58,6 +73,15 @@ Expand all nodes
 #### `C`
 Collapse all nodes
 
+#### `/`, `n`, `N`
+Search, next match, previous match
+
+#### Left / Right
+Scroll the preview horizontally
+
+#### Home / End
+Jump to the first or last row
+
 #### `q/Ctrl+C`
 Quit jsonui
 
@@ -68,7 +92,7 @@ Special thanks for [asciimoo](https://github.com/asciimoo) and the [wuzz](https:
 
 ## Contributing
 
-Please open an issue with a reproducible JSON example (remove private data) or submit a focused pull request with tests. Current priorities are reliable navigation, JSON Lines, interactive search and cross-platform builds. See [upstream issues](https://github.com/gulyasm/jsonui/issues) for historical requests; please do not reopen or duplicate them upstream.
+Please open an issue with a reproducible JSON example (remove private data) or submit a focused pull request with tests. Current priorities are testing the terminal UI, performance on large documents, and cross-platform releases. See [upstream issues](https://github.com/gulyasm/jsonui/issues) for historical requests; please do not reopen or duplicate them upstream.
 
 ## Licence
 
