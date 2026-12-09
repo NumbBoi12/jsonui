@@ -1,10 +1,8 @@
 # JSONUI
 
-An independent continuation of [gulyasm/jsonui](https://github.com/gulyasm/jsonui), archived in 2022. Original authorship, commit history and the Apache-2.0 licence are preserved. This is not an official upstream release.
+Browse JSON in your terminal. Open a file or pipe in JSON, then move through the tree, search keys and values, and see the path to the selected item.
 
-`jsonui` is an interactive JSON explorer in your command line. Pipe JSON into it to navigate the tree, inspect values and view the path to each element.
-
-This continuation restores modern Go builds, preserves JSON number literals, and adds direct file input, JSON Lines, interactive search and improved navigation. JSON data is processed locally; no account or network service is required.
+This fork continues [gulyasm/jsonui](https://github.com/gulyasm/jsonui), which was archived in 2022.
 
 ![Original JSONUI demonstration (historical interface)](img/jsonui.gif)
 
@@ -12,7 +10,7 @@ This continuation restores modern Go builds, preserves JSON number literals, and
 
 ## Build and install
 
-Use Go 1.23 or later (a currently supported Go version is recommended).
+Use Go 1.23 or later.
 
 ```sh
 git clone https://github.com/NumbBoi12/jsonui.git
@@ -26,13 +24,10 @@ Install the development version with `go install github.com/NumbBoi12/jsonui@mas
 
 ## Binary releases
 
-When available, download an archive for your operating system and CPU from the [releases page for this continuation](https://github.com/NumbBoi12/jsonui/releases). Extract it, then run the included executable from your terminal. No Go installation is needed to run a prebuilt binary.
-
-Release archives include sample input, licence notices and documentation. Verify the archive against the SHA-256 checksum in `SHA256SUMS` before using it. The release process is described in [RELEASING.md](RELEASING.md).
-
-The [original upstream releases](https://github.com/gulyasm/jsonui/releases) are historical builds, not releases of this continuation.
+Download an archive for your platform from [Releases](https://github.com/NumbBoi12/jsonui/releases), extract it and run the executable. Compare its archive checksum with `SHA256SUMS` to verify the download. See [RELEASING.md](RELEASING.md) for build and packaging details.
 
 ## Usage
+
 Open a file directly or pipe JSON to standard input:
 
 ```sh
@@ -57,50 +52,26 @@ Press `/`, enter a search term and press Enter. Search matches keys and scalar v
 
 ### Keys
 
-#### `j`, `DownArrow`
-Move down a line
-
-#### `k`, `UpArrow`
-Move up a line
-
-#### `J/PageDown`
-Move down 15 lines
-
-#### `K/PageUp`
-Move up 15 lines
-
-#### `h/?`
-Toggle Help view
-
-#### `e`
-Toggle node (expand or collapse)
-
-#### `E`
-Expand all nodes
-
-#### `C`
-Collapse all nodes
-
-#### `/`, `n`, `N`
-Search, next match, previous match
-
-#### Left / Right
-Scroll the preview horizontally
-
-#### Home / End
-Jump to the first or last row
-
-#### `q/Ctrl+C`
-Quit jsonui
-
+| Keys | Action |
+| --- | --- |
+| `j` / Down, `k` / Up | Move one row |
+| `J` / Page Down, `K` / Page Up | Move 15 rows |
+| Home / End | Jump to the first or last row |
+| `e` | Expand or collapse the selected node |
+| `E` / `C` | Expand all / collapse all |
+| `/`, `n`, `N` | Search, next match, previous match |
+| Left / Right | Scroll the preview |
+| `h` / `?` | Toggle help |
+| Esc | Close search or help |
+| `q` / Ctrl+C | Quit |
 
 ## Acknowledgments
-Special thanks for [asciimoo](https://github.com/asciimoo) and the [wuzz](https://github.com/asciimoo/wuzz) project for all the help and suggestions.  
 
+Thanks to [asciimoo](https://github.com/asciimoo) and the [wuzz](https://github.com/asciimoo/wuzz) project for their help and suggestions.
 
 ## Contributing
 
-Please open an issue with a reproducible JSON example (remove private data) or submit a focused pull request with tests. See [CONTRIBUTING.md](CONTRIBUTING.md) for development and testing guidance. Current priorities are terminal usability, performance on large documents and cross-platform distribution. See [upstream issues](https://github.com/gulyasm/jsonui/issues) for historical requests; please do not reopen or duplicate them upstream.
+For bugs, open an issue here with a small JSON example and your terminal and OS. See [CONTRIBUTING.md](CONTRIBUTING.md) for how to run the checks.
 
 ## Licence
 

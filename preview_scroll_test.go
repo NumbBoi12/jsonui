@@ -7,17 +7,34 @@ import (
 )
 
 func TestMeasurePreviewLines(t *testing.T) {
-	got := measurePreviewLines("abc\né東京\n")
-	want := []int{3, 3, 0}
+	got := measurePreviewLines([]string{"abc", "é東京", ""})
+	want := []int{3, 5, 0}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %v, want %v", got, want)
 	}
 }
 
+func TestClipLine(t *testing.T) {
+	for _, tc := range []struct {
+		offset, width int
+		want          string
+	}{
+		{0, 4, "é東"},
+		{1, 4, "東京"},
+		{2, 4, " 京!"},
+		{3, 4, "京!"},
+		{6, 4, ""},
+	} {
+		if got := clipLine("é東京!", tc.offset, tc.width); got != tc.want {
+			t.Errorf("offset %d, width %d: got %q, want %q", tc.offset, tc.width, got, tc.want)
+		}
+	}
+}
+
 func TestBoundedPreviewOffset(t *testing.T) {
 	for _, tc := range []struct {
-		name string
-		lines []int
+		name                                string
+		lines                               []int
 		requested, top, width, height, want int
 	}{
 		{"no scroll when content fits", []int{3, 5}, 8, 0, 10, 2, 0},
@@ -44,13 +61,17 @@ func TestBoundedPreviewOffset(t *testing.T) {
 }
 
 func TestRepeatedScrollStopsAtLastVisibleContent(t *testing.T) {
-	widths := measurePreviewLines(strings.Repeat("x", 83))
+	line := strings.Repeat("東京", 20) + "x!!"
+	widths := measurePreviewLines([]string{line})
 	offset := 0
 	for i := 0; i < 100; i++ {
 		offset = boundedPreviewOffset(widths, offset+8, 0, 20, 1)
 	}
 	if offset != 63 {
 		t.Fatalf("rightmost offset = %d, want 63", offset)
+	}
+	if got := clipLine(line, offset, 20); !strings.HasSuffix(got, "x!!") {
+		t.Fatalf("rightmost preview lost suffix: %q", got)
 	}
 	for i := 0; i < 100; i++ {
 		offset = boundedPreviewOffset(widths, offset-8, 0, 20, 1)
