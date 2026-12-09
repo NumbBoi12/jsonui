@@ -1,12 +1,11 @@
+// Modified in the NumbBoi12/jsonui continuation: parsing and rendering fixes.
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"io"
-	"io/ioutil"
-	"log"
-	"os"
 	"sort"
 	"strconv"
 	"strings"
@@ -101,9 +100,9 @@ func (n complexNode) search(query string) (treeNode, error) {
 	}
 	return filteredNode, nil
 }
-func (n complexNode) find(tp treePosition) treeNode {
+func (n *complexNode) find(tp treePosition) treeNode {
 	if tp.empty() {
-		return &n
+		return n
 	}
 	e, ok := n.data[tp[0]]
 	newTp := tp.shift()
@@ -126,7 +125,7 @@ func (n complexNode) stringChildren(padding, lvl int) string {
 	sort.Strings(keys)
 	for _, key := range keys {
 		value, _ := n.data[key]
-		s = append(s, fmt.Sprintf("%s\"%s\": %s", strings.Repeat(" ", padding+lvl*padding), key, value.String(padding, lvl+1)))
+		s = append(s, fmt.Sprintf("%s%s: %s", strings.Repeat(" ", padding+lvl*padding), quoteJSON(key), value.String(padding, lvl+1)))
 	}
 	result := strings.Join(s, ",\n")
 	return result
@@ -203,12 +202,12 @@ func (n listNode) search(query string) (treeNode, error) {
 	return nil, nil
 
 }
-func (n listNode) find(tp treePosition) treeNode {
+func (n *listNode) find(tp treePosition) treeNode {
 	if tp.empty() {
-		return &n
+		return n
 	}
 	i, err := strconv.Atoi(strings.TrimSuffix(strings.TrimPrefix(tp[0], "["), "]"))
-	if err != nil {
+	if err != nil || i < 0 || i >= len(n.data) {
 		return nil
 	}
 	newTp := tp.shift()
@@ -269,35 +268,37 @@ func (n listNode) filter(query query) bool {
 
 }
 
-type floatNode struct {
+type numberNode struct {
 	baseTreeNode
-	data float64
+	data json.Number
 }
 
-func (n *floatNode) collapseAll() {
+func (n *numberNode) collapseAll() {
 }
-func (n *floatNode) expandAll() {
+func (n *numberNode) expandAll() {
 }
-func (n floatNode) isCollapsable() bool {
+func (n numberNode) isCollapsable() bool {
 	return false
 }
-func (n floatNode) search(query string) (treeNode, error) {
+func (n numberNode) search(query string) (treeNode, error) {
 	return nil, nil
 }
-func (n floatNode) find(tp treePosition) treeNode {
+func (n *numberNode) find(tp treePosition) treeNode {
+	if tp.empty() {
+		return n
+	}
+	return nil
+}
+
+func (n numberNode) String(int, int) string {
+	return n.data.String()
+}
+
+func (n numberNode) draw(writer io.Writer, padding, lvl int) error {
 	return nil
 
 }
-
-func (n floatNode) String(int, int) string {
-	return fmt.Sprintf("%g", n.data)
-}
-
-func (n floatNode) draw(writer io.Writer, padding, lvl int) error {
-	return nil
-
-}
-func (n floatNode) filter(query query) bool {
+func (n numberNode) filter(query query) bool {
 	return true
 }
 
@@ -315,12 +316,15 @@ func (n stringNode) isCollapsable() bool {
 	return false
 }
 
-func (n stringNode) find(tp treePosition) treeNode {
+func (n *stringNode) find(tp treePosition) treeNode {
+	if tp.empty() {
+		return n
+	}
 	return nil
 }
 
 func (n stringNode) String(_, _ int) string {
-	return fmt.Sprintf("%q", n.data)
+	return quoteJSON(n.data)
 }
 
 func (n stringNode) search(query string) (treeNode, error) {
@@ -350,7 +354,10 @@ func (n boolNode) isCollapsable() bool {
 	return false
 }
 
-func (n boolNode) find(tp treePosition) treeNode {
+func (n *boolNode) find(tp treePosition) treeNode {
+	if tp.empty() {
+		return n
+	}
 	return nil
 }
 
@@ -383,7 +390,10 @@ func (n nilNode) isCollapsable() bool {
 	return false
 }
 
-func (n nilNode) find(tp treePosition) treeNode {
+func (n *nilNode) find(tp treePosition) treeNode {
+	if tp.empty() {
+		return n
+	}
 	return nil
 }
 
@@ -419,8 +429,8 @@ func newTree(y interface{}) (treeNode, error) {
 	case nil:
 		tree = &nilNode{baseTreeNode{true}}
 
-	case float64:
-		tree = &floatNode{
+	case json.Number:
+		tree = &numberNode{
 			baseTreeNode{true},
 			v,
 		}
@@ -451,26 +461,38 @@ func newTree(y interface{}) (treeNode, error) {
 			data,
 		}
 	default:
-		tree = &stringNode{baseTreeNode{true}, "TODO"}
-
+		return nil, fmt.Errorf("unsupported JSON value type %T", y)
 	}
 	return tree, nil
 
 }
 
+// quoteJSON uses JSON escaping instead of Go string literal escaping.
+func quoteJSON(value string) string {
+	encoded, _ := json.Marshal(value)
+	return string(encoded)
+}
+
 func fromBytes(b []byte) (treeNode, error) {
-	var y interface{}
-	err := json.Unmarshal(b, &y)
-	if err != nil {
-		log.Fatal("failed to marshal raw json: ", err)
-	}
-	return newTree(y)
+	return fromReader(bytes.NewReader(b))
 }
 
 func fromReader(r io.Reader) (treeNode, error) {
-	b, err := ioutil.ReadAll(os.Stdin)
-	if err != nil {
-		return nil, err
+	decoder := json.NewDecoder(r)
+	decoder.UseNumber()
+
+	var value interface{}
+	if err := decoder.Decode(&value); err != nil {
+		return nil, fmt.Errorf("invalid JSON: %w", err)
 	}
-	return fromBytes(b)
+
+	// A JSON document contains exactly one top-level value.
+	var extra interface{}
+	if err := decoder.Decode(&extra); err != io.EOF {
+		if err == nil {
+			return nil, fmt.Errorf("expected a single JSON value")
+		}
+		return nil, fmt.Errorf("unexpected trailing data: %w", err)
+	}
+	return newTree(value)
 }

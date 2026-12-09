@@ -1,18 +1,20 @@
+# Modified in the NumbBoi12/jsonui continuation: module build targets.
+.PHONY: default build test vet cover fmt
+
 default: build
 
-installdep:
-	@go get github.com/golang/lint/golint
-	@go get
+build: test vet
+	go build .
 
-build: installdep
-	@go fmt
-	@go vet
-	@golint
-	@go test ./...
-	@go build
+test:
+	go test ./...
+
+vet:
+	go vet ./...
+
+fmt:
+	go fmt ./...
 
 cover:
-	@go test ./... -coverprofile=coverage.out
-	@go tool cover -func=coverage.out
-	@go tool cover -html=coverage.out
-	@rm coverage.out
+	go test ./... -coverprofile=coverage.out
+	go tool cover -func=coverage.out
