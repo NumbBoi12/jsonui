@@ -4,7 +4,7 @@ Browse JSON in your terminal. Open a file or pipe in JSON, then move through the
 
 This fork continues [gulyasm/jsonui](https://github.com/gulyasm/jsonui), which was archived in 2022.
 
-![Original JSONUI demonstration (historical interface)](img/jsonui.gif)
+![JSONUI Deep Inspect demonstration](img/deep-inspect.gif)
 
 [Build status](https://github.com/NumbBoi12/jsonui/actions/workflows/ci.yml)
 
