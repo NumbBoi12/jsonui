@@ -8,6 +8,8 @@ This fork continues [gulyasm/jsonui](https://github.com/gulyasm/jsonui), which w
 
 Download an archive for your platform from [Releases](https://github.com/NumbBoi12/jsonui/releases), extract it and run the executable. You don't need Go to use a prebuilt binary. Compare the archive checksum with `SHA256SUMS` to verify the download.
 
+Prefer a package manager? See [installation instructions](INSTALL.md) for Go, Homebrew and Scoop. The currently packaged v1.2.0 is a pre-release.
+
 ![JSONUI Deep Inspect demonstration](img/deep-inspect.gif)
 
 [Build status](https://github.com/NumbBoi12/jsonui/actions/workflows/ci.yml)

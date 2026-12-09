@@ -1,0 +1,147 @@
+name: Installation smoke tests
+
+on:
+  pull_request:
+    paths:
+      - 'Formula/**'
+      - 'bucket/**'
+      - '.github/workflows/install.yml'
+      - 'INSTALL.md'
+  push:
+    branches: [master]
+    paths:
+      - 'Formula/**'
+      - 'bucket/**'
+      - '.github/workflows/install.yml'
+      - 'INSTALL.md'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  go-install:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-26, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version: stable
+          cache: false
+      - name: Install the published version outside the checkout
+        shell: pwsh
+        env:
+          GOBIN: ${{ runner.temp }}/jsonui-bin
+        run: |
+          $version = (Get-Content bucket/jsonui.json -Raw | ConvertFrom-Json).version
+          Push-Location $env:RUNNER_TEMP
+          try {
+            go install "github.com/NumbBoi12/jsonui@v$version"
+            if ($LASTEXITCODE -ne 0) { throw "go install failed" }
+            $binary = Join-Path $env:GOBIN $(if ($IsWindows) { 'jsonui.exe' } else { 'jsonui' })
+            $actual = & $binary -version
+            if ($LASTEXITCODE -ne 0 -or $actual -ne "jsonui v$version") {
+              throw "Unexpected installed version: $actual"
+            }
+            & $binary -help
+            if ($LASTEXITCODE -ne 0) { throw "Installed binary failed help check" }
+          } finally {
+            Pop-Location
+          }
+
+      # Reuse the Go job's ARM64 macOS VM instead of requesting a second runner.
+      - name: Verify Homebrew installation on Apple Silicon
+        if: runner.os == 'macOS'
+        shell: bash
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: '1'
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = arm64
+          version="$(python3 -c 'import json; print(json.load(open("bucket/jsonui.json"))["version"])')"
+          git checkout -B ci-package-smoke
+          brew tap numbboi12/jsonui "$GITHUB_WORKSPACE"
+          if brew help trust >/dev/null 2>&1; then
+            brew trust --formula numbboi12/jsonui/jsonui
+          fi
+          brew install numbboi12/jsonui/jsonui
+          brew test numbboi12/jsonui/jsonui
+          test "$(jsonui -version)" = "jsonui v$version"
+          jsonui -help
+
+  homebrew:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15-intel, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: '1'
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      # Linux runner images may not have Homebrew on PATH or installed.
+      - name: Set up Homebrew on Linux
+        if: runner.os == 'Linux'
+        uses: Homebrew/actions/setup-homebrew@8f7ee6bcc045d8ec1a9177445a0ace186f166508 # pinned main revision
+      - name: Install from the checked-out tap
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="$(python3 -c 'import json; print(json.load(open("bucket/jsonui.json"))["version"])')"
+          git checkout -B ci-package-smoke
+          brew tap numbboi12/jsonui "$GITHUB_WORKSPACE"
+          if brew help trust >/dev/null 2>&1; then
+            brew trust --formula numbboi12/jsonui/jsonui
+          fi
+          brew install numbboi12/jsonui/jsonui
+          brew test numbboi12/jsonui/jsonui
+          test "$(jsonui -version)" = "jsonui v$version"
+          jsonui -help
+
+  scoop:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Install Scoop on the disposable Windows runner
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $root = Join-Path $env:RUNNER_TEMP 'scoop'
+          $installer = Join-Path $env:RUNNER_TEMP 'scoop-install.ps1'
+          Invoke-WebRequest -Uri https://get.scoop.sh -OutFile $installer
+          Unblock-File $installer
+          Set-ExecutionPolicy RemoteSigned -Scope Process -Force
+          & $installer -RunAsAdmin -ScoopDir $root
+          Add-Content -Path $env:GITHUB_PATH -Value (Join-Path $root 'shims')
+          Add-Content -Path $env:GITHUB_ENV -Value "SCOOP=$root"
+      - name: Install from the checked-out bucket
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $version = (Get-Content bucket/jsonui.json -Raw | ConvertFrom-Json).version
+          git checkout -B ci-package-smoke
+          if ($LASTEXITCODE -ne 0) { throw "Could not prepare the test branch" }
+          # Scoop validates repository URLs before cloning, so a Windows path is not accepted.
+          $bucketUri = ([System.Uri]::new((Resolve-Path -LiteralPath $env:GITHUB_WORKSPACE).Path)).AbsoluteUri
+          git ls-remote "$bucketUri" HEAD
+          if ($LASTEXITCODE -ne 0) { throw "Local bucket Git URL is not reachable: $bucketUri" }
+          scoop bucket add jsonui "$bucketUri"
+          if ($LASTEXITCODE -ne 0) { throw "Adding Scoop bucket failed" }
+          scoop install jsonui/jsonui
+          if ($LASTEXITCODE -ne 0) { throw "Scoop install failed" }
+          $actual = jsonui -version
+          if ($LASTEXITCODE -ne 0 -or $actual -ne "jsonui v$version") {
+            throw "Unexpected installed version: $actual"
+          }
+          jsonui -help
+          if ($LASTEXITCODE -ne 0) { throw "Installed binary failed help check" }

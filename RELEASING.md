@@ -19,3 +19,15 @@ Check that CI passed, the archive checksums match `SHA256SUMS`, and the executab
 Create a GitHub release with a new tag pointing to the build commit. Upload the five platform archives and `SHA256SUMS` separately, not the outer artifact ZIP. Mark it as a pre-release if platform testing is incomplete.
 
 Do not reuse an existing version tag for different code.
+
+## Update package managers
+
+After publishing a new version (including all five archives and `SHA256SUMS`):
+
+1. Update `Formula/jsonui.rb` with the version, four macOS/Linux archive URLs and matching SHA-256 values from the published release.
+2. Update `bucket/jsonui.json` with the version, Windows x64 archive URL, SHA-256 and archive's top-level extraction directory.
+3. Cross-check each digest against the published checksum file. Never guess or reuse old checksums.
+4. Update the pinned Go command and pre-release/stable wording in `INSTALL.md` and the README. Remove or adjust pre-release notes in both packages only when appropriate.
+5. Open a PR and require the [installation smoke tests](.github/workflows/install.yml) to pass before merging. Verify the public tap and bucket install after merging.
+
+These packages are maintained in this repository. They are not automatically submitted to Homebrew core or Scoop Main.

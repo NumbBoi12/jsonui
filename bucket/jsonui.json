@@ -1,0 +1,15 @@
+{
+    "version": "1.2.0",
+    "description": "Interactive terminal explorer for JSON, JSON Lines and embedded JSON",
+    "homepage": "https://github.com/NumbBoi12/jsonui",
+    "license": "Apache-2.0",
+    "architecture": {
+        "64bit": {
+            "url": "https://github.com/NumbBoi12/jsonui/releases/download/v1.2.0/jsonui-v1.2.0-windows-amd64.zip",
+            "hash": "d40785485b8e12f7ed2c0226cba18b04e25516b9e66b8ef43f53cdbb95c9c84a",
+            "extract_dir": "jsonui-v1.2.0-windows-amd64"
+        }
+    },
+    "bin": "jsonui.exe",
+    "notes": "Version 1.2.0 is currently published upstream as a pre-release."
+}
