@@ -1,3 +1,4 @@
+// Modified in the NumbBoi12/jsonui continuation: input and preview fixes.
 package main
 
 import (
@@ -76,7 +77,7 @@ func main() {
 	var err error
 	tree, err = fromReader(os.Stdin)
 	if err != nil {
-		log.Panicln(err)
+		log.Fatal(err)
 	}
 	g, err := gocui.NewGui(gocui.OutputNormal)
 	if err != nil {
@@ -190,7 +191,7 @@ func layout(g *gocui.Gui) error {
 				return err
 
 			}
-			fmt.Fprintln(v, helpMessage)
+			fmt.Fprint(v, helpMessage)
 
 		}
 	} else {
@@ -222,7 +223,7 @@ func drawPath(g *gocui.Gui, v *gocui.View) error {
 	}
 	p := getPath(g, v)
 	pv.Clear()
-	fmt.Fprintf(pv, p)
+	fmt.Fprint(pv, p)
 	return nil
 }
 func drawJSON(g *gocui.Gui, v *gocui.View) error {
@@ -234,7 +235,7 @@ func drawJSON(g *gocui.Gui, v *gocui.View) error {
 	treeTodraw := tree.find(p)
 	if treeTodraw != nil {
 		dv.Clear()
-		fmt.Fprintf(dv, treeTodraw.String(2, 0))
+		fmt.Fprint(dv, treeTodraw.String(2, 0))
 	}
 	return nil
 }
@@ -295,6 +296,9 @@ func findTreePosition(g *gocui.Gui) treePosition {
 		path[i], path[opp] = path[opp], path[i]
 	}
 
+	if len(path) == 0 {
+		return nil
+	}
 	return path[1:]
 }
 
@@ -311,10 +315,17 @@ func drawTree(g *gocui.Gui, v *gocui.View, tree treeNode) error {
 		log.Fatal("failed to get treeView", err)
 	}
 	tv.Clear()
-	tree.draw(tv, 2, 0)
+	if !tree.isCollapsable() {
+		fmt.Fprintln(tv, "root")
+	} else {
+		tree.draw(tv, 2, 0)
+	}
 	maxY := bufferLen(tv)
 	cx, cy := tv.Cursor()
-	lastLine := maxY - 2
+	lastLine := maxY - 1
+	if lastLine < 0 {
+		lastLine = 0
+	}
 	if cy > lastLine {
 		tv.SetCursor(cx, lastLine)
 		tv.SetOrigin(0, 0)
@@ -336,7 +347,9 @@ func collapseAll(g *gocui.Gui, v *gocui.View) error {
 func toggleExpand(g *gocui.Gui, v *gocui.View) error {
 	p := findTreePosition(g)
 	subTree := tree.find(p)
-	subTree.toggleExpanded()
+	if subTree != nil && subTree.isCollapsable() {
+		subTree.toggleExpanded()
+	}
 	return drawTree(g, v, tree)
 }
 
