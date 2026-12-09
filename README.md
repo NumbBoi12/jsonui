@@ -1,74 +1,90 @@
-# JSONUI
+<div align="center">
+  <img src="img/logo.svg" alt="JSONUI logo" width="96" height="96">
 
-Browse JSON in your terminal. Open a file or pipe in JSON, then move through the tree, search keys and values, and see the path to the selected item.
+  <h1>JSONUI</h1>
 
-This fork continues [gulyasm/jsonui](https://github.com/gulyasm/jsonui), which was archived in 2022.
+  <p><strong>Go deeper into your JSON.</strong></p>
+  <p>Explore API responses, structured logs and JSON encoded inside strings — without leaving your terminal.</p>
+
+  <a href="https://github.com/NumbBoi12/jsonui/releases"><img alt="GitHub release" src="https://img.shields.io/github/v/release/NumbBoi12/jsonui?style=flat-square&color=14866d"></a>
+  <a href="https://github.com/NumbBoi12/jsonui/actions/workflows/ci.yml"><img alt="Go CI" src="https://github.com/NumbBoi12/jsonui/actions/workflows/ci.yml/badge.svg"></a>
+  <a href="LICENSE.txt"><img alt="Apache 2.0 licence" src="https://img.shields.io/badge/licence-Apache%202.0-526673?style=flat-square"></a>
+  <a href="https://github.com/NumbBoi12/jsonui/stargazers"><img alt="GitHub stars" src="https://img.shields.io/github/stars/NumbBoi12/jsonui?style=flat-square"></a>
+
+  <p><strong><a href="https://github.com/NumbBoi12/jsonui/releases">Download</a></strong> · <a href="#quick-start">Quick start</a> · <a href="#deep-inspect">Deep Inspect</a> · <a href="#contributing">Contribute</a></p>
+</div>
 
 ## Download
 
-Download an archive for your platform from [Releases](https://github.com/NumbBoi12/jsonui/releases), extract it and run the executable. You don't need Go to use a prebuilt binary. Compare the archive checksum with `SHA256SUMS` to verify the download.
+**[Download JSONUI for your platform →](https://github.com/NumbBoi12/jsonui/releases)**
 
-![JSONUI Deep Inspect demonstration](img/deep-inspect.gif)
+Prebuilt archives target Windows (x64), macOS (Intel and Apple Silicon), and Linux (x64 and ARM64). Extract the archive and run the executable — no Go installation required. Verify the archive against the release's `SHA256SUMS` file.
 
-[Build status](https://github.com/NumbBoi12/jsonui/actions/workflows/ci.yml)
+<p align="center">
+  <img src="img/deep-inspect.gif" alt="JSONUI demonstration: navigating and inspecting nested JSON strings in the terminal">
+</p>
 
-## Build from source
+## Why JSONUI?
 
-Use Go 1.23 or later.
+When a response contains deeply nested objects or a JSON document escaped inside a string, reading raw output can be cumbersome. JSONUI lets you navigate that data interactively.
 
-```sh
-git clone https://github.com/NumbBoi12/jsonui.git
-cd jsonui
-go mod download
-go test ./...
-go build .
-```
+- **Deep Inspect:** open JSON objects and arrays encoded inside strings with Enter, even when they contain further encoded documents.
+- **Search everything:** find keys and scalar values case-insensitively, including inside collapsed branches.
+- **Explore your data:** expand and collapse nodes, preview values and see the exact path to your selection.
+- **Files and pipelines:** open JSON directly or pipe in the output of another command.
+- **JSON Lines:** inspect records from structured logs and other newline-delimited JSON files.
+- **Keyboard-first:** use arrow keys or familiar Vim-style navigation on Windows, macOS and Linux.
 
-Install the development version with `go install github.com/NumbBoi12/jsonui@master`.
+## Quick start
 
-See [RELEASING.md](RELEASING.md) for build and packaging details.
-
-## Usage
-
-Open a file directly or pipe JSON to standard input:
+After extracting a release, put the executable on your PATH, or run it from its directory using `./jsonui` on macOS/Linux or `.\jsonui.exe` on Windows.
 
 ```sh
-jsonui test.json
-cat test_big.json | jsonui
-jsonui -jsonl test.jsonl
-cat test.jsonl | jsonui -jsonl
-jsonui -version
+# Explore a JSON file
+jsonui response.json
+
+# Inspect an API response
+curl -fsS https://api.github.com/repos/NumbBoi12/jsonui | jsonui
+
+# Browse newline-delimited JSON
+jsonui -jsonl application.jsonl
 ```
 
-Windows PowerShell (after building or extracting a release archive):
+On Windows PowerShell, for a binary in the current directory:
 
 ```powershell
-.\jsonui.exe test.json
-.\jsonui.exe -jsonl test.jsonl
-.\jsonui.exe -version
+.\jsonui.exe response.json
+.\jsonui.exe -jsonl application.jsonl
 ```
-
-JSON Lines mode reads each line as a separate JSON value and displays the records as a top-level array. Blank or malformed lines are rejected with a line number. Input is loaded into memory; it is not a streaming log viewer.
-
-Press `/`, enter a search term and press Enter. Search matches keys and scalar values case-insensitively, including collapsed branches. Use `n` and `N` for the next and previous match. Paths are shown in bracket notation (for example, `$["items"][0]["name"]`).
 
 ### Deep Inspect
 
-Select a string that contains a JSON object or array and press Enter. For example, select `response` in `{"status":500,"response":"{\"error\":\"Invalid user\",\"code\":1042}"}` to browse and search the response as its own tree.
+Consider an API response with an escaped JSON payload:
 
-Press Enter again on an embedded JSON string to go deeper. Press Escape to return one level and restore your selection, expanded branches, scroll position and search. The path shows where each decoded document came from: `$["response"] → $["code"]` means `code` is inside the decoded `response` string.
+```json
+{
+  "status": 500,
+  "response": "{\"error\":\"Invalid user\",\"code\":1042}"
+}
+```
 
-Deep Inspect works with JSON files, standard input and JSON Lines. It leaves the source unchanged and accepts up to 256 KiB per string, 64 tree levels per decoded document and eight decoded views at a time.
+Instead of manually unescaping the response, select `response` and press **Enter**. JSONUI opens it as an interactive tree. Inspect the error and its code, search the decoded document, or open another embedded JSON string.
 
-Try the included [`deep-inspect.json`](deep-inspect.json) sample:
+Press **Esc** to return to the previous view, restoring the selection, expanded branches, scroll position and search. The path keeps track of each decoded document: `$["response"] → $["code"]`.
+
+Try the included [deep-inspect.json](deep-inspect.json) example from a checkout of this repository:
 
 ```sh
 jsonui deep-inspect.json
 ```
 
-On Windows, run `.\jsonui.exe deep-inspect.json`. Search for `response`, press Enter to decode the selected string, search for `details`, and press Enter again. Press Escape twice to restore the previous views.
+On Windows, use `.\jsonui.exe deep-inspect.json` if the executable is in the current directory. Search for `response`, press Enter to inspect the string, search for `details`, then press Enter again. Press Esc twice to return to the original document.
 
-### Keys
+Deep Inspect leaves your source unchanged and works with files, standard input and JSON Lines. Limits: 256 KiB per string, 64 tree levels per decoded document and eight decoded views at a time.
+
+### Search and navigation
+
+Press `/`, type a search term and press Enter. Use `n` and `N` to move between matches. Paths use bracket notation, for example `$["items"][0]["name"]`.
 
 | Keys | Action |
 | --- | --- |
@@ -81,16 +97,50 @@ On Windows, run `.\jsonui.exe deep-inspect.json`. Search for `response`, press E
 | `/`, `n`, `N` | Search, next match, previous match |
 | Left / Right | Scroll the preview |
 | `h` / `?` | Toggle help |
-| Esc | Close search or help, or go back one decoded view |
+| Esc | Close search or help, or return one decoded view |
 | `q` / Ctrl+C | Quit |
 
-## Acknowledgments
+### JSON Lines
 
-Thanks to [asciimoo](https://github.com/asciimoo) and the [wuzz](https://github.com/asciimoo/wuzz) project for their help and suggestions.
+```sh
+jsonui -jsonl test.jsonl
+cat test.jsonl | jsonui -jsonl
+```
+
+Each line is read as a separate JSON value, with the records displayed as a top-level array. Blank or malformed lines are rejected with a line number. Input is loaded into memory; JSONUI is not currently a streaming log viewer.
+
+## Install with Go or build from source
+
+Requires Go 1.23 or later. Install the development version:
+
+```sh
+go install github.com/NumbBoi12/jsonui@master
+```
+
+Or clone the repository and build locally:
+
+```sh
+git clone https://github.com/NumbBoi12/jsonui.git
+cd jsonui
+go mod download
+go test ./...
+go build .
+```
+
+Check the installed version with `jsonui -version` (or `.\jsonui.exe -version` on Windows). See [RELEASING.md](RELEASING.md) for release packaging details.
+
+## Project history
+
+JSONUI continues [gulyasm/jsonui](https://github.com/gulyasm/jsonui), archived in 2022. This continuation focuses on cross-platform maintenance, search, JSON Lines and inspecting embedded JSON.
+
+Thanks to the original authors and contributors, and to [asciimoo](https://github.com/asciimoo) and the [wuzz](https://github.com/asciimoo/wuzz) project for their help and suggestions.
 
 ## Contributing
 
-For bugs, open an issue here with a small JSON example and your terminal and OS. See [CONTRIBUTING.md](CONTRIBUTING.md) for how to run the checks.
+Feedback and contributions are welcome. If JSONUI helps you explore a difficult payload, consider starring the repository so other developers can discover it.
+
+- [Report a bug or suggest a feature](https://github.com/NumbBoi12/jsonui/issues). Include a small, sanitised JSON sample, your operating system and terminal where relevant.
+- [Read the contribution guide](CONTRIBUTING.md) for local development and testing instructions.
 
 ## Licence
 
