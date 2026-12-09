@@ -35,14 +35,12 @@ def dependency_notices(destination):
     shutil.copyfile(goroot / "LICENSE", destination / "Go-LICENSE.txt")
     if (goroot / "PATENTS").is_file():
         shutil.copyfile(goroot / "PATENTS", destination / "Go-PATENTS.txt")
-    output = go_output("list", "-m", "-json", "all")
+    output = go_output("mod", "download", "-json")
     decoder = json.JSONDecoder()
     remaining = output.lstrip()
     while remaining:
         module, offset = decoder.raw_decode(remaining)
         remaining = remaining[offset:].lstrip()
-        if module.get("Main"):
-            continue
         directory = Path(module["Dir"])
         identifier = module["Path"].replace("/", "_")
         version = module.get("Version", "unknown")
@@ -111,7 +109,6 @@ def main():
     if any(output.iterdir()):
         parser.error(f"output directory must be empty: {output}")
 
-    subprocess.run(["go", "mod", "download"], cwd=ROOT, check=True)
     archives = []
     with tempfile.TemporaryDirectory(prefix="jsonui-package-") as temp:
         workspace = Path(temp)

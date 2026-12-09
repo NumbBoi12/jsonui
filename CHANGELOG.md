@@ -1,4 +1,8 @@
-## Unreleased — independent continuation
+## Unreleased
+
+- Fix wide-character rendering and horizontal scrolling in the JSON preview.
+
+## 1.1.0 (pre-release)
 
 - Prevent horizontal preview scrolling beyond visible content, including after terminal resizing.
 - Add version reporting with `-version`.

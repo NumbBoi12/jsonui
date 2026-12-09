@@ -11,7 +11,7 @@ import (
 	"runtime/debug"
 	"strings"
 
-	"github.com/jroimartin/gocui"
+	"github.com/awesome-gocui/gocui"
 )
 
 const (
@@ -94,12 +94,11 @@ func main() {
 		log.Fatal(err)
 	}
 
-	g, err := gocui.NewGui(gocui.OutputNormal)
+	g, err := gocui.NewGui(gocui.OutputNormal, false)
 	if err != nil {
 		log.Fatal(err)
 	}
 	defer g.Close()
-	g.InputEsc = true
 	app := &terminalUI{browser: newBrowser(root)}
 	g.SetManagerFunc(app.layout)
 	if err := app.bind(g); err != nil {
@@ -116,13 +115,15 @@ type terminalUI struct {
 	browser       *browser
 	top           int
 	lastPreview   treeNode
+	previewLines  []string
 	previewWidths []int
+	previewOffset int
 	searchOpen    bool
 	helpOpen      bool
 }
 
 func ensureView(g *gocui.Gui, name string, x0, y0, x1, y1 int) (*gocui.View, bool, error) {
-	v, err := g.SetView(name, x0, y0, x1, y1)
+	v, err := g.SetView(name, x0, y0, x1, y1, 0)
 	if err == gocui.ErrUnknownView {
 		return v, true, nil
 	}
@@ -136,7 +137,9 @@ func (a *terminalUI) layout(g *gocui.Gui) error {
 			_ = g.DeleteView(name)
 		}
 		a.lastPreview = nil
+		a.previewLines = nil
 		a.previewWidths = nil
+		a.previewOffset = 0
 		a.searchOpen = false
 		a.helpOpen = false
 		g.Cursor = false
@@ -164,7 +167,7 @@ func (a *terminalUI) layout(g *gocui.Gui) error {
 	treePane.SelFgColor = gocui.ColorBlack
 	treePane.SelBgColor = gocui.ColorGreen
 
-	preview, newPreview, err := ensureView(g, textView, split, 0, width-1, height-5)
+	preview, _, err := ensureView(g, textView, split, 0, width-1, height-5)
 	if err != nil {
 		return err
 	}
@@ -179,39 +182,38 @@ func (a *terminalUI) layout(g *gocui.Gui) error {
 
 	// Render only rows in the visible viewport; preserve the selected node.
 	b := a.browser
-	_, visible := treePane.Size()
+	treeWidth, visible := treePane.Size()
 	if b.selected < a.top {
 		a.top = b.selected
 	}
 	if b.selected >= a.top+visible {
-		a.top = b.selected-visible+1
+		a.top = b.selected - visible + 1
 	}
 	a.top = max(0, min(a.top, max(0, len(b.rows)-visible)))
 	end := min(len(b.rows), a.top+visible)
 	treePane.Clear()
 	for _, row := range b.rows[a.top:end] {
-		fmt.Fprintln(treePane, row.display())
+		fmt.Fprintln(treePane, clipLine(row.display(), 0, treeWidth))
 	}
 	_ = treePane.SetOrigin(0, 0)
 	_ = treePane.SetCursor(0, b.selected-a.top)
 
 	row := b.current()
-	if newPreview || a.lastPreview != row.node {
-		preview.Clear()
-		_ = preview.SetOrigin(0, 0)
-		_ = preview.SetCursor(0, 0)
-		rendered := row.node.String(2, 0)
-		fmt.Fprint(preview, rendered)
-		a.previewWidths = measurePreviewLines(rendered)
+	if a.lastPreview != row.node {
+		a.previewLines = strings.Split(row.node.String(2, 0), "\n")
+		a.previewWidths = measurePreviewLines(a.previewLines)
+		a.previewOffset = 0
 		a.lastPreview = row.node
 	}
-	// A wider terminal can reduce the maximum permitted horizontal offset.
-	x, _ := preview.Origin()
-	if err := a.setPreviewOffset(preview, x); err != nil {
-		return err
+	previewWidth, previewHeight := preview.Size()
+	a.previewOffset = boundedPreviewOffset(a.previewWidths, a.previewOffset, 0, previewWidth, previewHeight)
+	preview.Clear()
+	for _, line := range a.previewLines[:min(previewHeight, len(a.previewLines))] {
+		fmt.Fprintln(preview, clipLine(line, a.previewOffset, previewWidth))
 	}
 	status.Clear()
-	fmt.Fprintln(status, row.path)
+	statusWidth, _ := status.Size()
+	fmt.Fprintln(status, clipLine(row.path, 0, statusWidth))
 	if b.query != "" {
 		if len(b.matches) == 0 {
 			fmt.Fprint(status, "No matches — / to search again")
@@ -258,13 +260,6 @@ func (a *terminalUI) layout(g *gocui.Gui) error {
 	return err
 }
 
-// setPreviewOffset constrains scrolling to the content of the visible preview.
-func (a *terminalUI) setPreviewOffset(v *gocui.View, requested int) error {
-	_, y := v.Origin()
-	width, height := v.Size()
-	return v.SetOrigin(boundedPreviewOffset(a.previewWidths, requested, y, width, height), y)
-}
-
 // The query is single-line; Enter and Escape are handled by key bindings.
 func singleLineEdit(v *gocui.View, key gocui.Key, ch rune, mod gocui.Modifier) {
 	if ch != 0 || key == gocui.KeySpace || key == gocui.KeyBackspace ||
@@ -290,8 +285,9 @@ func (a *terminalUI) bind(g *gocui.Gui) error {
 			if err != nil {
 				return err
 			}
-			x, _ := v.Origin()
-			return a.setPreviewOffset(v, x+delta)
+			width, height := v.Size()
+			a.previewOffset = boundedPreviewOffset(a.previewWidths, a.previewOffset+delta, 0, width, height)
+			return nil
 		}
 	}
 	toggleHelp := action(func() { a.helpOpen = !a.helpOpen })
@@ -312,7 +308,7 @@ func (a *terminalUI) bind(g *gocui.Gui) error {
 		{treeView, gocui.KeyPgdn, move(15)},
 		{treeView, gocui.KeyPgup, move(-15)},
 		{treeView, gocui.KeyHome, action(func() { a.browser.selected = 0 })},
-		{treeView, gocui.KeyEnd, action(func() { a.browser.selected = len(a.browser.rows)-1 })},
+		{treeView, gocui.KeyEnd, action(func() { a.browser.selected = len(a.browser.rows) - 1 })},
 		{treeView, 'e', action(a.browser.toggle)},
 		{treeView, 'E', action(a.browser.expandAll)},
 		{treeView, 'C', action(a.browser.collapseAll)},
