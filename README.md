@@ -64,7 +64,7 @@ Try the included [`deep-inspect.json`](deep-inspect.json) sample:
 jsonui deep-inspect.json
 ```
 
-On Windows, run `.\jsonui.exe deep-inspect.json`. Search for `response`, press Enter to decode the selected string, search for `details`, and press Enter again. Press Escape twice to restore the previous views. The full recording and verification steps are in [RELEASING.md](RELEASING.md#deep-inspect-smoke-test).
+On Windows, run `.\jsonui.exe deep-inspect.json`. Search for `response`, press Enter to decode the selected string, search for `details`, and press Enter again. Press Escape twice to restore the previous views.
 
 ### Keys
 
