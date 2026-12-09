@@ -1,0 +1,46 @@
+name: Release packages
+
+on:
+  pull_request:
+    branches: [master]
+  push:
+    branches: [master]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version for candidate packages (for example v1.1.0)
+        required: true
+        default: v1.1.0
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    env:
+      RELEASE_VERSION: ${{ inputs.version || 'v1.1.0' }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version: stable
+          cache: true
+      - name: Verify source and dependencies
+        run: |
+          go mod download
+          go mod verify
+          go test ./...
+          go vet ./...
+      - name: Build and package candidate archives
+        run: python3 scripts/package.py --version "$RELEASE_VERSION"
+      - uses: actions/upload-artifact@v6
+        with:
+          name: jsonui-release-candidates
+          path: dist/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14

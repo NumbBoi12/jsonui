@@ -4,9 +4,11 @@ An independent continuation of [gulyasm/jsonui](https://github.com/gulyasm/jsonu
 
 `jsonui` is an interactive JSON explorer in your command line. Pipe JSON into it to navigate the tree, inspect values and view the path to each element.
 
-This continuation restores modern Go builds and preserves JSON number literals. The next update adds direct file input, JSON Lines and interactive search.
+This continuation restores modern Go builds, preserves JSON number literals, and adds direct file input, JSON Lines, interactive search and improved navigation. JSON data is processed locally; no account or network service is required.
 
-![](img/jsonui.gif)
+![Original JSONUI demonstration (historical interface)](img/jsonui.gif)
+
+[Build status](https://github.com/NumbBoi12/jsonui/actions/workflows/ci.yml)
 
 ## Build and install
 
@@ -24,7 +26,11 @@ Install the development version with `go install github.com/NumbBoi12/jsonui@mas
 
 ## Binary releases
 
-The [original archived releases](https://github.com/gulyasm/jsonui/releases) are historical builds. New builds of this continuation will be published separately after testing.
+When available, download an archive for your operating system and CPU from the [releases page for this continuation](https://github.com/NumbBoi12/jsonui/releases). Extract it, then run the included executable from your terminal. No Go installation is needed to run a prebuilt binary.
+
+Release archives include sample input, licence notices and documentation. Verify the archive against the SHA-256 checksum in `SHA256SUMS` before using it. The release process is described in [RELEASING.md](RELEASING.md).
+
+The [original upstream releases](https://github.com/gulyasm/jsonui/releases) are historical builds, not releases of this continuation.
 
 ## Usage
 Open a file directly or pipe JSON to standard input:
@@ -32,15 +38,17 @@ Open a file directly or pipe JSON to standard input:
 ```sh
 jsonui test.json
 cat test_big.json | jsonui
-jsonui -jsonl events.jsonl
-cat events.jsonl | jsonui -jsonl
+jsonui -jsonl test.jsonl
+cat test.jsonl | jsonui -jsonl
+jsonui -version
 ```
 
-Windows PowerShell (after building):
+Windows PowerShell (after building or extracting a release archive):
 
 ```powershell
 .\jsonui.exe test.json
-.\jsonui.exe -jsonl events.jsonl
+.\jsonui.exe -jsonl test.jsonl
+.\jsonui.exe -version
 ```
 
 JSON Lines mode reads each line as a separate JSON value and displays the records as a top-level array. Blank or malformed lines are rejected with a line number. Input is loaded into memory; it is not a streaming log viewer.
@@ -92,7 +100,7 @@ Special thanks for [asciimoo](https://github.com/asciimoo) and the [wuzz](https:
 
 ## Contributing
 
-Please open an issue with a reproducible JSON example (remove private data) or submit a focused pull request with tests. Current priorities are testing the terminal UI, performance on large documents, and cross-platform releases. See [upstream issues](https://github.com/gulyasm/jsonui/issues) for historical requests; please do not reopen or duplicate them upstream.
+Please open an issue with a reproducible JSON example (remove private data) or submit a focused pull request with tests. See [CONTRIBUTING.md](CONTRIBUTING.md) for development and testing guidance. Current priorities are terminal usability, performance on large documents and cross-platform distribution. See [upstream issues](https://github.com/gulyasm/jsonui/issues) for historical requests; please do not reopen or duplicate them upstream.
 
 ## Licence
 
