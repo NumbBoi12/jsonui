@@ -1,7 +1,2 @@
-## What does this PR solves?
+## Changes
 
-## What is the solution?
-
-## How should this be manually tested?
-
-## Risk
